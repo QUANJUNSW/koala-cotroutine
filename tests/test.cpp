@@ -1,59 +1,74 @@
-#include "executor.hpp"
 #include "task.hpp"
+#include "various_executor.hpp"
 
+#include <chrono>
 #include <iostream>
 #include <string>
+#include <thread>
+#include <unistd.h>
+
 
 using namespace std;
-
+using namespace std::chrono_literals;
 using namespace koala::co;
 
 struct Bar
 {
     Bar()
     {
-        std::cout << this_thread::get_id() << "  Construct\n";
+        std::cout << gettid() << "  Construct\n";
     }
 
     Bar(const Bar &)
     {
-        std::cout << this_thread::get_id() << "  Copy Construct\n";
+        std::cout << gettid() << "  Copy Construct\n";
     }
 
     Bar(Bar &&)
     {
-        std::cout << this_thread::get_id() << "  Move Construct\n";
+        std::cout << gettid() << "  Move Construct\n";
     }
 };
 
-Task<Bar, NewThreadExecutor> send_task()
+NestedTask<Bar, NewThreadExecutor> new_thread_test()
 {
-    Bar b;
+    this_thread::sleep_for(2s);
 
-    co_return b;
+    co_return Bar{};
 }
 
-Task<string, NewThreadExecutor> recv_task()
+NestedTask<void, InlineExecutor> inline_executor_test()
 {
-    co_return string{"C++"};
-}
-
-Task<void, LocalExecutor> task_0()
-{
-    auto b = std::move(co_await send_task());
+    std::cout << "Inline\n";
 
     co_return;
 }
 
+TopTask<void, LocalLoopExecutor> loop_executor_test(LocalLoopExecutor &executor)
+{
+    std::cout << "Begin\n";
+
+    co_await inline_executor_test();
+
+    co_await new_thread_test();
+
+    std::cout << "End\n";
+}
+
 int main()
 {
-    using namespace std::literals::chrono_literals;
+    LocalLoopExecutor le;
 
-    auto task = task_0();
+    auto task = loop_executor_test(le);
 
-    task.run();
+    task.finally([&]()
+                 {
+                     le.stop();
+                 });
 
-    this_thread::sleep_for(1s);
+    task.initialize_completed();
+    task.self_execute();
+    le.run();
 
-    task.result_or_throw();
+    std::cout << "Loop stopped\n";
 }

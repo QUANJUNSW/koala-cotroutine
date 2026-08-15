@@ -1,6 +1,8 @@
 #ifndef TASK_AWAITER_HPP
 #define TASK_AWAITER_HPP
 
+#include "upstream_awaiter.hpp"
+
 #include <coroutine>
 #include <utility>
 
@@ -8,21 +10,22 @@ namespace koala::co
 {
 
     template<typename Result, typename Executor>
-    class Task;
+    class NestedTask;
 
     template<typename Result, typename Executor>
-    class TaskPromise;
+    class NestedTaskPromise;
 
-    template<typename Result, typename Executor>
+    template<typename Result, typename Executor, bool IS_LEFT_REF>
     class TaskAwaiter
     {
     public:
-        using DownstreamTask = Task<Result, Executor>;
+        using DownstreamTask = std::conditional_t<IS_LEFT_REF,
+                                                  NestedTask<Result, Executor> &,
+                                                  NestedTask<Result, Executor> &&>;
 
     public:
-		template<typename U>
-        TaskAwaiter(U &&downstream_task)
-        : m_downstream_task{downstream_task}
+        TaskAwaiter(DownstreamTask downstream_task)
+        : m_downstream_task{std::forward<DownstreamTask>(downstream_task)}
         {
         }
 
@@ -35,23 +38,33 @@ namespace koala::co
         template<typename UpstreamPromise>
         void await_suspend(std::coroutine_handle<UpstreamPromise> upstream_handle)
         {
-            m_downstream_task.set_upstream(upstream_handle);
+            Upstream uh;
+            uh.set_upstream(upstream_handle);
+
+            m_downstream_task.finally([=]()
+                                      {
+                                          uh.resume();
+                                      });
+
+            m_downstream_task.initialize_completed();
             m_downstream_task.run();
         }
 
-        Result &await_resume()
+    public:
+        decltype(auto) await_resume()
         {
-            return m_downstream_task.result_or_throw();
+            if constexpr (IS_LEFT_REF)
+            {
+                return m_downstream_task.result_or_throw();
+            }
+            else
+            {
+                return std::move(m_downstream_task).result_or_throw();
+            }
         }
 
     private:
-
-		// the problem is not the life of DownstreamTask
-		// expression co_await recv() equals the following 
-		//
-		//
-		// await_transform(task)
-        DownstreamTask& m_downstream_task;
+        DownstreamTask m_downstream_task;
     };
 }// namespace koala::co
 

@@ -1,8 +1,8 @@
-add_library(KoalaCoroutine SHARED executor.cpp)
+add_library(KoalaCoroutine INTERFACE)
 
 target_sources(
 	KoalaCoroutine
-	PUBLIC
+	INTERFACE
 	FILE_SET HEADERS
 	BASE_DIRS include
 	FILES
@@ -10,11 +10,30 @@ target_sources(
 		include/executor.hpp
 		include/task_awaiter.hpp
 		include/task_promise.hpp
-		include/blocked_task.hpp
+		include/result.hpp
+		include/upstream_awaiter.hpp
+		include/dispatch_awaiter.hpp
 )
 
 target_compile_features(
 	KoalaCoroutine
+	INTERFACE
+	cxx_std_23
+)
+
+add_library(VariousExecutor STATIC various_executor.cpp)
+
+target_sources(
+	VariousExecutor
 	PUBLIC
-	cxx_std_20
+	FILE_SET HEADERS
+	BASE_DIRS include
+	FILES
+		include/various_executor.hpp
+)
+
+target_link_libraries(
+	VariousExecutor
+	PUBLIC
+	KoalaCoroutine
 )

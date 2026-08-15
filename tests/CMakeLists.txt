@@ -4,6 +4,7 @@ target_link_libraries(
 	TestCompile
 	PRIVATE
 	KoalaCoroutine
+	VariousExecutor
 )
 
 target_compile_options(

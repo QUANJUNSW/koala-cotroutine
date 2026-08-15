@@ -3,34 +3,50 @@
 
 #include <concepts>
 #include <coroutine>
-#include <thread>
+#include <type_traits>
+#include <utility>
 
 namespace koala::co
 {
+
     template<typename T>
-    concept co_executor = requires(T &t, std::coroutine_handle<> h) {
-        t.execute(h);
+    concept co_executor = requires(T &t, std::coroutine_handle<> handle) {
+        { t.execute(handle) } -> std::same_as<void>;
 
-        // ENABLE_NESTED == false means this executor do not support suspend
-        //{ T::ENABLE_NESTED } -> std::same_as<bool>;
+        // if the executor need to co_await a NestedTask, it need to suspend the coroutine,
+        // thus the lifetime of the executor must be longer than or equal to the coroutine,
+        // so the executor will be stored in the way of reference
+        { T::PERMIT_NESTED_TASK } -> std::convertible_to<bool>;
     };
 
-    class LocalExecutor
+
+    template<co_executor Executor>
+    class ExecutorStorage
     {
     public:
-        constexpr static bool ENABLE_NESTED = false;
+		// for NestedTask
+        ExecutorStorage()
+        requires std::default_initializable<Executor> && (!Executor::PERMIT_NESTED_TASK)
+        = default;
+
+		// for TopTask
+        ExecutorStorage(Executor &executor)
+        requires(Executor::PERMIT_NESTED_TASK == true)
+        : m_executor{executor}
+        {
+        }
 
     public:
-        static void execute(std::coroutine_handle<> h);
-    };
+        Executor &executor() noexcept
+        {
+            return m_executor;
+        }
 
-    class NewThreadExecutor
-    {
-    public:
-        constexpr static bool ENABLE_NESTED = false;
+    private:
+        using StorageType = std::conditional_t<Executor::PERMIT_NESTED_TASK, Executor &, Executor>;
 
-    public:
-        void execute(std::coroutine_handle<> h);
+    private:
+        StorageType m_executor;
     };
 }// namespace koala::co
 
