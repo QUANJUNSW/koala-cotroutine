@@ -18,7 +18,7 @@ namespace koala::co
 
     public:
         // just line its name "inline", it immediately resume the handle
-        static void execute(std::coroutine_handle<> handle);
+        static void execute(std::coroutine_handle<> handle) noexcept;
     };
 
     class NewThreadExecutor
@@ -27,7 +27,7 @@ namespace koala::co
         constexpr static bool PERMIT_NESTED_TASK = false;
 
     public:
-        void execute(std::coroutine_handle<> handle);
+        void execute(std::coroutine_handle<> handle)noexcept;
     };
 
     class BasicLoopExecutor
@@ -36,7 +36,7 @@ namespace koala::co
         constexpr static bool PERMIT_NESTED_TASK = true;
 
     public:
-        void execute(std::coroutine_handle<> handle);
+        void execute(std::coroutine_handle<> handle)noexcept;
 
     protected:
         void run();

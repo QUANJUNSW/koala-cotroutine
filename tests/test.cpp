@@ -32,7 +32,7 @@ struct Bar
 
 NestedTask<Bar, NewThreadExecutor> new_thread_test()
 {
-    this_thread::sleep_for(2s);
+    // this_thread::sleep_for(2s);
 
     co_return Bar{};
 }
@@ -59,15 +59,18 @@ int main()
 {
     LocalLoopExecutor le;
 
-    auto task = loop_executor_test(le);
+    auto task = loop_executor_test(le)
+                .finally([&]()
+                         {
+                             le.stop();
+                         })
+                .finally([]()
+                         {
+                             std::cout << "wo cao\n";
+                         });
 
-    task.finally([&]()
-                 {
-                     le.stop();
-                 });
+    task.dispatch_to_executor();
 
-    task.initialize_completed();
-    task.self_execute();
     le.run();
 
     std::cout << "Loop stopped\n";

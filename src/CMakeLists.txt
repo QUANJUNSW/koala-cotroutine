@@ -11,8 +11,8 @@ target_sources(
 		include/task_awaiter.hpp
 		include/task_promise.hpp
 		include/result.hpp
-		include/upstream_awaiter.hpp
-		include/dispatch_awaiter.hpp
+		include/completion_awaiter.hpp
+		include/common_utility.hpp
 )
 
 target_compile_features(

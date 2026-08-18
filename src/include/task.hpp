@@ -1,11 +1,13 @@
 #ifndef TASK_HPP
 #define TASK_HPP
 
+#include "common_utility.hpp"
 #include "task_promise.hpp"
 
 #include <coroutine>
 #include <functional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 namespace koala::co
@@ -16,12 +18,13 @@ namespace koala::co
     class TaskBase
     {
     public:
+        /// @brief cpp coroutine required
         using promise_type = Promise<Result, Executor>;
 
     public:
         TaskBase() = default;
 
-        TaskBase(std::coroutine_handle<promise_type> h)
+        TaskBase(std::coroutine_handle<promise_type> h) noexcept
         : m_handle{h}
         {
         }
@@ -30,12 +33,11 @@ namespace koala::co
         TaskBase &operator=(const TaskBase &) = delete;
 
         TaskBase(TaskBase &&other)
-        : m_initialize_completed{std::exchange(other.m_initialize_completed, false)},
+        : m_has_dispatched{std::exchange(other.m_has_dispatched, false)},
           m_handle{std::exchange(other.m_handle, nullptr)}
         {
         }
 
-        // must do
         TaskBase &operator=(TaskBase &&other)
         {
             if (m_handle)
@@ -44,8 +46,8 @@ namespace koala::co
             }
             else
             {
-                m_initialize_completed = std::exchange(other.m_initialize_completed, false);
-                m_handle               = std::exchange(other.m_handle, nullptr);
+                m_has_dispatched = std::exchange(other.m_has_dispatched, false);
+                m_handle         = std::exchange(other.m_handle, nullptr);
             }
 
             return *this;
@@ -60,78 +62,53 @@ namespace koala::co
         }
 
     protected:
-        TaskBase &initialize_completed() & noexcept
+        template<typename Self>
+        auto &&finally(this Self &&self, std::function<void()> func)
         {
-            m_initialize_completed = true;
-
-            return *this;
-        }
-
-        TaskBase &&initialize_completed() && noexcept
-        {
-            m_initialize_completed = true;
-
-            return std::move(*this);
-        }
-
-        TaskBase &finally(std::function<void()> func) &
-        {
-            if (m_initialize_completed)
+            if (self.m_has_dispatched)
             {
-                throw std::logic_error("finally() must be called before the task is initialized");
+                throw std::logic_error("finally() must be called before the task has been dispatched");
             }
             else
             {
-                m_handle.promise().set_finally(std::move(func));
-            }
-            return *this;
-        }
-
-        TaskBase &&finally(std::function<void()> func) &&
-        {
-            if (m_initialize_completed)
-            {
-                throw std::logic_error("finally() must be called before the task is initialized");
-            }
-            else
-            {
-                m_handle.promise().set_finally(std::move(func));
+                self.m_handle.promise().append_finally(std::move(func));
             }
 
-            return std::move(*this);
+            return std::forward<Self>(self);
         }
 
     protected:
-        void self_execute()
+        template<typename NestedTaskRef>
+        friend class NestedTaskAwaiter;
+
+    protected:
+        void dispatch_to_executor()
         {
-            if (!m_handle || !m_initialize_completed)
+            if (!m_handle)
             {
-                throw std::logic_error("TaskBase has not been initialized");
+                throw std::logic_error{"Could not execute an empty task"};
             }
 
+            if (m_has_dispatched)
+            {
+                throw std::logic_error{"Could not double execute a task"};
+            }
+
+            m_has_dispatched = true;
             m_handle.promise().executor().execute(m_handle);
         }
 
     protected:
-        template<typename SameResult, typename SameExecutor, bool IS_LEFT_REF>
-        friend class TaskAwaiter;
-
-        decltype(auto) result_or_throw() &
-        {
-
-
-            return m_handle.promise().result_or_throw();
-        }
-
-        decltype(auto) result_or_throw() &&
+        template<typename Self>
+        decltype(auto) result_or_throw(this Self &&self)
         {
             if constexpr (std::is_void_v<Result>)
             {
-                return;
+                self.m_handle.promise().result_or_throw();
             }
             else
             {
-                return std::move(m_handle.promise().result_or_throw());
+                return util::forward_like<decltype(self)>(self.m_handle.promise().result_or_throw());
             }
         }
 
@@ -142,12 +119,9 @@ namespace koala::co
         }
 
     protected:
-        bool m_initialize_completed{false};
+        bool m_has_dispatched{false};
         std::coroutine_handle<promise_type> m_handle;
     };
-
-    template<typename Result, typename Executor>
-    class TopTask;
 
     template<typename Result, typename Executor>
     class NestedTask : public TaskBase<Result, Executor, NestedTaskPromise>
@@ -155,22 +129,9 @@ namespace koala::co
     private:
         using Base = TaskBase<Result, Executor, NestedTaskPromise>;
 
-    private:
-        template<typename SameResult, typename SameExecutor, bool IS_LEFT_REF>
-        friend class TaskAwaiter;
-
     public:
-        NestedTask &finally(std::function<void()> func) &
-        {
-            Base::finally(std::move(func));
-            return *this;
-        }
-
-        NestedTask &&finally(std::function<void()> func) &&
-        {
-            Base::finally(std::move(func));
-            return std::move(*this);
-        }
+        using Base::Base;
+        using Base::finally;
     };
 
     template<typename Result, typename Executor>
@@ -181,33 +142,9 @@ namespace koala::co
 
     public:
         using Base::Base;
+        using Base::dispatch_to_executor;
+        using Base::finally;
         using Base::result_or_throw;
-        using Base::self_execute;
-
-    public:
-        TopTask &finally(std::function<void()> func) &
-        {
-            Base::finally(std::move(func));
-            return *this;
-        }
-
-        TopTask &&finally(std::function<void()> func) &&
-        {
-            Base::finally(std::move(func));
-            return std::move(*this);
-        }
-
-        TopTask &initialize_completed() & noexcept
-        {
-            Base::initialize_completed();
-            return *this;
-        }
-
-        TopTask &&initialize_completed() && noexcept
-        {
-            Base::initialize_completed();
-            return std::move(*this);
-        }
     };
 
 }// namespace koala::co

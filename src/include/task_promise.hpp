@@ -2,11 +2,9 @@
 #define TASK_PROMISE_HPP
 
 #include "completion_awaiter.hpp"
-#include "dispatch_awaiter.hpp"
 #include "executor.hpp"
 #include "result.hpp"
 #include "task_awaiter.hpp"
-#include "upstream_awaiter.hpp"
 
 #include <coroutine>
 #include <functional>
@@ -16,51 +14,57 @@
 
 namespace koala::co
 {
-    // for sematic use, the Result parameter is need even if it is not used in the class
+    // for sematic meaning, the Result parameter is need even if it is not used in the class
     template<typename Result, typename Executor>
     class TaskPromiseBase
     {
     public:
+        // because if task eagerly starts, the func set_finally may execute after the co_await final_suspend()
+        // that is the task has completed
         static std::suspend_always initial_suspend() noexcept
         {
             return {};
         }
 
+        /// @brief execute finally callbacks
+        /// @details
+        /// The callbacks must not be executed from return_value or
+        /// return_void, because a callback may destroy the owning Task while the
+        /// coroutine has not yet reached final_suspend.
+        /// @return A CompletionAwaiter.
+
         CompletionAwaiter final_suspend() noexcept
         {
-            return {m_completion_callbacks};
+            return {std::move(m_finally_callback_vec)};
         }
 
     public:
         // for sematic reporting error, using a NestedTask template is more clear than an single template parameter U
-        template<typename DownstreamResult, typename DownstreamExecutor>
-        TaskAwaiter<DownstreamResult, DownstreamExecutor, true>
-        await_transform(NestedTask<DownstreamResult, DownstreamExecutor> &downstream_task) noexcept
+        template<typename NestedTaskType>
+        requires nested_task_spec<NestedTaskType>
+        static auto await_transform(NestedTaskType &&nested_task) noexcept
         {
             static_assert(Executor::PERMIT_NESTED_TASK == true, "Do not support nested task");
 
-            return {downstream_task};
-        }
-
-        template<typename DownstreamResult, typename DownstreamExecutor>
-        TaskAwaiter<DownstreamResult, DownstreamExecutor, false>
-        await_transform(NestedTask<DownstreamResult, DownstreamExecutor> &&downstream_task) noexcept
-        {
-            static_assert(Executor::PERMIT_NESTED_TASK == true, "Do not support nested task");
-
-            return {std::move(downstream_task)};
+            return NestedTaskAwaiter<decltype(nested_task)>{std::forward<NestedTaskType>(nested_task)};
         }
 
         // no await_transform for TopTask
 
     public:
-        void set_finally(std::function<void()> func)
+        void append_finally(std::function<void()> &&func)
         {
-            m_completion_callbacks.emplace_back(std::move(func));
+            m_finally_callback_vec.emplace_back(std::move(func));
+        }
+
+    public:
+        FinallyCallBackVec release_callbacks() noexcept
+        {
+            return std::move(m_finally_callback_vec);
         }
 
     protected:
-        std::vector<std::function<void()>> m_completion_callbacks;
+        FinallyCallBackVec m_finally_callback_vec;
     };
 
     template<typename Result, typename Executor>
@@ -75,16 +79,6 @@ namespace koala::co
         {
             return {std::coroutine_handle<NestedTaskPromise>::from_promise(*this)};
         }
-
-    public:
-        template<typename UpstreamPromise>
-        void set_upstream(std::coroutine_handle<UpstreamPromise> upstream_handle)
-        {
-            m_upstream.set_upstream(upstream_handle);
-        }
-
-    private:
-        Upstream m_upstream;
     };
 
 
@@ -101,6 +95,7 @@ namespace koala::co
         TopTaskPromise() = default;
 
         template<typename... Args>
+        requires(!std::is_same_v<Executor, std::remove_cvref_t<Args>> && ...)
         TopTaskPromise(Executor &executor, Args &&...)
         : ExecutorStorage<Executor>{executor}
         {

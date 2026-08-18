@@ -4,12 +4,12 @@
 
 namespace koala::co
 {
-    void InlineExecutor::execute(std::coroutine_handle<> h)
+    void InlineExecutor::execute(std::coroutine_handle<> h) noexcept
     {
         h.resume();
     }
 
-    void NewThreadExecutor::execute(std::coroutine_handle<> h)
+    void NewThreadExecutor::execute(std::coroutine_handle<> h)noexcept
     {
         std::thread([=]()
                     {
@@ -18,7 +18,7 @@ namespace koala::co
         .detach();
     }
 
-    void BasicLoopExecutor::execute(std::coroutine_handle<> handle)
+    void BasicLoopExecutor::execute(std::coroutine_handle<> handle)noexcept
     {
         {
             std::unique_lock<std::mutex> lock{m_mutex};

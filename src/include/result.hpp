@@ -1,8 +1,8 @@
 #ifndef RESULT_HPP
 #define RESULT_HPP
 
-#include <exception>
 #include <atomic>
+#include <exception>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -77,7 +77,8 @@ namespace koala::co
 
 
     template<typename Result>
-    class BlockedResultStorageBase : public ResultStorage<Result>
+    class BlockedResultStorageBase
+    : protected ResultStorage<Result>
     {
     private:
         using Base = ResultStorage<Result>;
@@ -88,7 +89,7 @@ namespace koala::co
             Base::unhandled_exception();
 
             m_notifier.test_and_set(std::memory_order_release);
-			m_notifier.notify_one();
+            m_notifier.notify_one();
         }
 
     protected:
@@ -96,31 +97,33 @@ namespace koala::co
     };
 
     template<typename Result>
-    class BlockedResultStorage : public BlockedResultStorageBase<Result>
+    class BlockedResultStorage
+    : public BlockedResultStorageBase<Result>
     {
     private:
-        using Base = ResultStorage<Result>;
+        using Base = BlockedResultStorageBase<Result>;
 
     public:
         template<typename U>
         void return_value(U &&u)
         {
-            Base::template return_value(std::forward<U>(u));
+            Base::return_value(std::forward<U>(u));
 
             this->m_notifier.test_and_set(std::memory_order_release);
-			this->m_notifier.notify_one();
+            this->m_notifier.notify_one();
         }
 
         Result &result_or_throw()
         {
-			this->m_notifier.wait(false, std::memory_order_acquire);
+            this->m_notifier.wait(false, std::memory_order_acquire);
 
             return Base::result_or_throw();
         }
     };
 
     template<>
-    class BlockedResultStorage<void> : public BlockedResultStorageBase<void>
+    class BlockedResultStorage<void>
+    : public BlockedResultStorageBase<void>
     {
     private:
         using Base = BlockedResultStorageBase<void>;
@@ -131,13 +134,13 @@ namespace koala::co
             Base::return_void();
 
             this->m_notifier.test_and_set(std::memory_order_release);
-			this->m_notifier.notify_one();
+            this->m_notifier.notify_one();
         }
 
         void result_or_throw()
         {
             this->m_notifier.wait(false, std::memory_order_acquire);
-			
+
             return Base::result_or_throw();
         }
     };

@@ -8,11 +8,14 @@
 
 namespace koala::co
 {
+    using FinallyCallBack    = std::function<void()>;
+    using FinallyCallBackVec = std::vector<FinallyCallBack>;
+
     class CompletionAwaiter
     {
     public:
-        CompletionAwaiter(std::vector<std::function<void()>> &finally_funcs)
-        : m_completion_callbacks{std::move(finally_funcs)}
+        CompletionAwaiter(FinallyCallBackVec &&finally_callback_vec)
+        : m_finally_callback_vec{std::move(finally_callback_vec)}
         {
         }
 
@@ -24,9 +27,15 @@ namespace koala::co
 
         void await_suspend([[maybe_unused]] std::coroutine_handle<> h) noexcept
         {
-            for (auto &func: m_completion_callbacks)
+            try
             {
-                func();
+                for (auto &func: m_finally_callback_vec)
+                {
+                    func();
+                }
+            }
+            catch (...)
+            {
             }
         }
 
@@ -35,7 +44,7 @@ namespace koala::co
         }
 
     private:
-        std::vector<std::function<void()>> m_completion_callbacks;
+        FinallyCallBackVec m_finally_callback_vec;
     };
 }// namespace koala::co
 

@@ -11,7 +11,7 @@ namespace koala::co
 
     template<typename T>
     concept co_executor = requires(T &t, std::coroutine_handle<> handle) {
-        { t.execute(handle) } -> std::same_as<void>;
+        { t.execute(handle) } noexcept -> std::same_as<void>;
 
         // if the executor need to co_await a NestedTask, it need to suspend the coroutine,
         // thus the lifetime of the executor must be longer than or equal to the coroutine,
@@ -24,12 +24,12 @@ namespace koala::co
     class ExecutorStorage
     {
     public:
-		// for NestedTask
+        // for NestedTask
         ExecutorStorage()
         requires std::default_initializable<Executor> && (!Executor::PERMIT_NESTED_TASK)
         = default;
 
-		// for TopTask
+        // for TopTask
         ExecutorStorage(Executor &executor)
         requires(Executor::PERMIT_NESTED_TASK == true)
         : m_executor{executor}
