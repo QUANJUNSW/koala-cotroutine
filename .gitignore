@@ -1,2 +1,6 @@
 build/
 diary/
+.clang-format
+.clangd
+.cache/
+test/package/
