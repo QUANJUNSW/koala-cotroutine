@@ -1,5 +1,5 @@
-#ifndef COMMON_UTILITY_HPP
-#define COMMON_UTILITY_HPP
+#ifndef KOALA_COROUTINE_CORE_AUX_HPP
+#define KOALA_COROUTINE_CORE_AUX_HPP
 
 #include <type_traits>
 #include <utility>
@@ -36,7 +36,7 @@ namespace koala::co::util
             }
         }
     }
+
 }// namespace koala::co::util
 
-
-#endif// COMMON_UTILITY_HPP
+#endif

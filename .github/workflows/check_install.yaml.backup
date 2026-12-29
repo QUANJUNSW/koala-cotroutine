@@ -1,0 +1,8 @@
+name: check_install
+on: release
+
+jobs:
+  Install:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 

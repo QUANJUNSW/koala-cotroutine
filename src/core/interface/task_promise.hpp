@@ -1,20 +1,37 @@
-#ifndef TASK_PROMISE_HPP
-#define TASK_PROMISE_HPP
+#ifndef KOALA_COROUTINE_TASK_PROMISE_HPP
+#define KOALA_COROUTINE_TASK_PROMISE_HPP
 
-#include "completion_awaiter.hpp"
 #include "result.hpp"
-#include "task_awaiter.hpp"
 
 #include <coroutine>
-#include <utility>
 
 namespace koala::co
 {
     template<result Result>
     class Task;
 
-    // for sematic meaning, the Result parameter is need even if it is not used in
-    // the class
+    class CompletionAwaiter
+    {
+    public:
+        CompletionAwaiter() = default;
+
+    public:
+        static bool await_ready() noexcept
+        {
+            return false;
+        }
+
+        template<typename Promise>
+        std::coroutine_handle<> await_suspend(std::coroutine_handle<Promise> h) noexcept
+        {
+            return h.promise().get_continuation();
+        }
+
+        static void await_resume() noexcept
+        {
+        }
+    };
+
     template<result Result>
     class TaskPromise : public ResultStorage<Result>
     {
@@ -37,13 +54,6 @@ namespace koala::co
         }
 
     public:
-        template<typename Task>
-        static auto await_transform(Task &&task) noexcept
-        {
-            return SubTaskAwaiter<decltype(task)>{std::forward<Task>(task)};
-        }
-
-    public:
         void set_continuation(std::coroutine_handle<> new_continuation) noexcept
         {
             m_continuation = new_continuation;
@@ -60,4 +70,5 @@ namespace koala::co
 
 }// namespace koala::co
 
-#endif// TASK_PROMISE_HPP
+
+#endif

@@ -1,6 +1,7 @@
-#ifndef TASK_HPP
-#define TASK_HPP
+#ifndef KOALA_COROUTINE_TASK_HPP
+#define KOALA_COROUTINE_TASK_HPP
 
+#include "core_util.hpp"
 #include "task_promise.hpp"
 
 #include <coroutine>
@@ -49,9 +50,54 @@ namespace koala::co
         }
 
     public:
-        template<typename T>
-        requires std::is_reference_v<T>
-        friend class SubTaskAwaiter;
+        template<typename TaskStorage>
+        class TaskAwaiter
+        {
+        public:
+            TaskAwaiter(TaskStorage &&task_ref)
+            : m_task{std::forward<TaskStorage>(task_ref)}
+            {
+            }
+
+        public:
+            static bool await_ready() noexcept
+            {
+                return false;
+            }
+
+            template<typename Promise>
+            std::coroutine_handle<> await_suspend(std::coroutine_handle<Promise> previous_handle) noexcept
+            {
+                m_task.m_handle.promise().set_continuation(previous_handle);
+
+                return m_task.m_handle;
+            }
+
+            auto &&await_resume()
+            requires(!std::is_void_v<typename std::decay_t<TaskStorage>::result_type>)
+            {
+                return util::forward_like<TaskStorage &&>(m_task.m_handle.promise().result_or_throw());
+            }
+
+            void await_resume()
+            {
+                m_task.m_handle.promise().result_or_throw();
+            }
+
+        private:
+            TaskStorage m_task;
+        };
+
+    public:
+        friend auto operator co_await(Task &&task)
+        {
+            return TaskAwaiter<Task>{std::move(task)};
+        }
+
+        friend auto operator co_await(Task &task)
+        {
+            return TaskAwaiter<Task &>{task};
+        }
 
     public:
         explicit operator bool() const noexcept
@@ -68,22 +114,6 @@ namespace koala::co
     private:
         std::coroutine_handle<promise_type> m_handle;
     };
-
-
-    template<typename Scheduler, typename Task>
-    void exec_on(Scheduler &&scheduler, Task &&task)
-    {
-        if constexpr (requires() {
-                          scheduler.schedule(task.release());
-                      })
-        {
-            scheduler.schedule(task.release());
-        }
-        else
-        {
-            scheduler.schedule(std::move(task));
-        }
-    }
 }// namespace koala::co
 
-#endif// TASK_HPP
+#endif

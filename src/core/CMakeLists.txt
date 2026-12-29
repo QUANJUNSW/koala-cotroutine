@@ -7,11 +7,8 @@ target_sources(
 	BASE_DIRS interface
 	FILES
 		interface/task.hpp
-		interface/task_awaiter.hpp
 		interface/task_promise.hpp
 		interface/result.hpp
-		interface/completion_awaiter.hpp
-		interface/common_utility.hpp
 )
 
 target_compile_features(
@@ -20,8 +17,31 @@ target_compile_features(
 	cxx_std_23
 )
 
+add_library(CoreUtil INTERFACE)
+
+target_sources(
+	CoreUtil
+	INTERFACE
+	FILE_SET HEADERS
+	BASE_DIRS interface
+	FILES
+		interface/core_util.hpp
+)
+
+target_compile_features(
+	Core
+	INTERFACE
+	cxx_std_20
+)
+
+target_link_libraries(
+	Core
+	INTERFACE
+	CoreUtil
+)
+
 install(
-	TARGETS Core
+	TARGETS Core CoreUtil
 	EXPORT CoreTargets
 	FILE_SET HEADERS
 		DESTINATION ${package_include_install_dir}/core
